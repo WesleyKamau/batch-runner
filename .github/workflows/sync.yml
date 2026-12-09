@@ -10,6 +10,8 @@ on:
         default: smoke
         type: choice
         options: [smoke, run]
+      rounds:
+        default: "10"
       max_seconds:
         description: "time budget in seconds"
         default: "1500"
@@ -69,7 +71,7 @@ jobs:
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'run')
         run: |
           set +e
-          python3 -m post_photos cycle --rounds 10 --max-seconds "${{ inputs.max_seconds || '1500' }}" > "$RUNNER_TEMP/log.txt" 2>&1
+          python3 -m post_photos cycle --rounds "${{ inputs.rounds || '10' }}" --max-seconds "${{ inputs.max_seconds || '1500' }}" > "$RUNNER_TEMP/log.txt" 2>&1
           rc=$?
           echo "cycle rc=$rc"
           grep -E '^(\{|checkpoint:|round )' "$RUNNER_TEMP/log.txt" | cut -c1-400 | tail -20
