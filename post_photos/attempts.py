@@ -11,7 +11,7 @@ route showed nothing, not that the account is empty.
 """
 import re
 
-ATTEMPT_STATES = ("complete", "empty-on-mirror", "mirror-error", "stale-page", "cooldown")
+ATTEMPT_STATES = ("complete", "empty-on-mirror", "mirror-error", "stale-page", "cooldown", "gone")
 
 _COOLDOWN_HTTP = {401, 403, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
 _COOLDOWN_WORDS = ("login", "challenge", "timed out", "timeout", "temporarily", "connection reset",
@@ -33,9 +33,13 @@ def reason_for(rec):
     state = rec.get("state")
     if state == "complete":
         return None
+    if state == "gone":
+        return "nonexistent"
     if state in ("cooldown", "stale-page"):
         return "cooldown"
     if state == "mirror-error":
+        if rec.get("error") == "http-404":
+            return "nonexistent"
         return "cooldown" if is_cooldown_error(rec.get("error")) else "error"
     if state == "empty-on-mirror":
         prof = rec.get("profile") or {}

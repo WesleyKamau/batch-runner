@@ -19,13 +19,17 @@ REASONS = (
     "no-posts",        # route reported zero public posts (rechecked, never final)
     "pfp-only",        # only a profile picture came back
     "empty-fetch",     # route returned nothing; NOT proof of an empty account
-    "error",           # other route error (404, parse failure, ...)
+    "error",           # other route error (parse failure, ...)
+    "nonexistent",     # route says the profile does not exist (terminal)
+    "unreachable",     # empty/pfp-only/error on 3+ attempts (terminal)
     "needs-more",      # last attempt completed but too few usable photos came back
 )
+# Terminal reasons are labeled once and never queued again.
+TERMINAL = ("private", "no-posts", "nonexistent", "unreachable")
 # Lower = sooner in the queue (after followers-first).
 _QUEUE_ORDER = {r: i for i, r in enumerate(
     ("placeholder", "not-attempted", "provisional-only", "needs-more", "error", "empty-fetch",
-     "pfp-only", "cooldown", "private", "no-posts"))}
+     "pfp-only", "cooldown", "private", "no-posts", "nonexistent", "unreachable"))}
 
 
 @dataclass
@@ -69,6 +73,8 @@ def compute(roster, manifest, history, target=2, full_res_only=True):
                 reason = "not-attempted" if not recs else "needs-more"
             else:
                 reason = attempts.reason_for(last) or "needs-more"
+                if reason in ("pfp-only", "empty-fetch", "error") and tries.get(key, 0) >= 3:
+                    reason = "unreachable"
         member = row.get("exportMembership") or {}
         accounts.append({
             "handle": handle, "usable": n, "usable_full": len(full), "usable_any_res": len(anyres),
@@ -85,7 +91,7 @@ def compute(roster, manifest, history, target=2, full_res_only=True):
 def retry_queue(cov, now, cooldown_seconds=3600):
     q = []
     for a in cov.accounts:
-        if a["reason"] is None:
+        if a["reason"] is None or a["reason"] in TERMINAL:
             continue
         e = {"handle": a["handle"], "reason": a["reason"], "usable": a["usable"],
              "needed": max(0, cov.target - a["usable"]), "missing_media_ids": a["missing_media_ids"],
@@ -96,6 +102,16 @@ def retry_queue(cov, now, cooldown_seconds=3600):
     q.sort(key=lambda e: (not e["follower"], _QUEUE_ORDER[e["reason"]], e["usable"], e["attempts"],
                           e["handle"].lower()))
     return q
+
+
+def status_of(a):
+    if a["reason"] is None:
+        return "collected"
+    return a["reason"] if a["reason"] in TERMINAL else "pending"
+
+
+def status_counts(cov):
+    return dict(collections.Counter(status_of(a) for a in cov.accounts).most_common())
 
 
 def summary(cov):

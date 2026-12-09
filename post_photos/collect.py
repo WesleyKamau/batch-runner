@@ -169,6 +169,11 @@ def run(cfg, queue, guard_ids, http=None, route_names=None, now=time.time, sleep
                 sleep(cfg.page_sleep)
                 continue
             consecutive[rname] = 0
+            if lst.state == "gone":
+                emit({**base, "state": "gone", "error": lst.error, "downloaded": False})
+                stats["gone"] = stats.get("gone", 0) + 1
+                sleep(cfg.page_sleep)
+                break
             if lst.state == "error":
                 emit({**base, "state": "mirror-error", "error": lst.error, "downloaded": False})
                 sleep(cfg.page_sleep)
@@ -223,7 +228,11 @@ def run(cfg, queue, guard_ids, http=None, route_names=None, now=time.time, sleep
             if got_posts == 0:
                 emit({**base, "state": "empty-on-mirror", "downloaded": got_any > 0, **summary})
                 stats["empty"] += 1
-                note_empty(rname, h, base)
+                prof = lst.profile or {}
+                if prof.get("is_private") is True or prof.get("posts_count") == 0:
+                    stats["labeled_terminal"] = stats.get("labeled_terminal", 0) + 1  # definitive, not throttling
+                else:
+                    note_empty(rname, h, base)
                 sleep(cfg.page_sleep)
                 continue
             emit({**base, "state": "complete", "downloaded": True, **summary})

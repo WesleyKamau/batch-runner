@@ -191,6 +191,24 @@ def parse_mirror_page(html, max_post_images=12):
     return posts + pfps
 
 
+def mirror_profile(html):
+    """Profile facts from the page's embedded data: found, is_private, posts_count (only when certain)."""
+    m = re.search(r'<script id="profile-data" type="application/json">(.*?)</script>', html, re.S)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1).replace("&amp;", "&"))
+    except json.JSONDecodeError:
+        return None
+    user = data.get("user") or {}
+    prof = {"found": True}
+    if user.get("is_private") is not None:
+        prof["is_private"] = bool(user["is_private"])
+    if prof.get("is_private") is False and not (data.get("items") or []) and not data.get("postsError"):
+        prof["posts_count"] = 0
+    return prof
+
+
 class MirrorRoute:
     name = "storiesig.cc"
 
@@ -205,10 +223,13 @@ class MirrorRoute:
         status, body = resp
         if is_wall(body):
             return Listing("cooldown", error="login-wall")
+        if status == 404:
+            return Listing("gone", error="http-404")
         if status != 200:
             return _transport_error(status, body)
-        imgs = parse_mirror_page(body.decode("utf-8", errors="ignore"), self.max)
-        return Listing("ok" if imgs else "empty", imgs, None)
+        html = body.decode("utf-8", errors="ignore")
+        imgs = parse_mirror_page(html, self.max)
+        return Listing("ok" if imgs else "empty", imgs, mirror_profile(html))
 
 
 def make(name, http, max_post_images):

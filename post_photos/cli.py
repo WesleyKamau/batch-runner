@@ -120,8 +120,13 @@ def cmd_plan(cfg, args):
     jsonio.write_json_atomic(os.path.join(cfg.reports_dir, "coverage-summary.json"), summ)
     with open(os.path.join(cfg.reports_dir, "coverage-report.md"), "w") as f:
         f.write(coverage.render_markdown(cov, reconciliation(manifest, history)))
+    labels = [{"handle": a["handle"], "status": coverage.status_of(a), "reason": a["reason"],
+               "usable": a["usable"], "attempts": a["attempts"], "last_state": a["last_state"]} for a in cov.accounts]
+    jsonio.write_jsonl_atomic(os.path.join(cfg.reports_dir, "account-status.jsonl"), labels)
+    summ["status_counts"] = coverage.status_counts(cov)
     _log(json.dumps({k: summ[k] for k in ("roster", "accounts_2plus", "accounts_1", "accounts_0",
-                                          "retry_queue", "reasons")}, indent=1))
+                                          "retry_queue", "reasons", "status_counts")}, indent=1))
+    _log("status_counts " + json.dumps(summ["status_counts"]))
     return q
 
 
@@ -236,7 +241,23 @@ def cmd_cycle(cfg, args):
             _log("queue empty or every entry waiting on its cooldown window")
             break
     cmd_plan(cfg, args)
+    if cfg.control_folder_id:
+        _push_status(cfg, store)
     return 0
+
+
+def _push_status(cfg, store):
+    """Keep one account-status.jsonl (handle, terminal status) in the Drive control folder."""
+    path = os.path.join(cfg.reports_dir, "account-status.jsonl")
+    if not os.path.exists(path):
+        return
+    for f in store.list_folder(cfg.control_folder_id):
+        if f.get("name") == "account-status.jsonl":
+            store.update(f["id"], path)
+            _log("account-status.jsonl updated")
+            return
+    store.upload(path, cfg.control_folder_id, "account-status.jsonl")
+    _log("account-status.jsonl created")
 
 
 def main(argv=None):

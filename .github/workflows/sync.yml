@@ -74,7 +74,7 @@ jobs:
           python3 -m post_photos cycle --rounds "${{ inputs.rounds || '10' }}" --max-seconds "${{ inputs.max_seconds || '1500' }}" > "$RUNNER_TEMP/log.txt" 2>&1
           rc=$?
           echo "cycle rc=$rc"
-          grep -E '^(\{|checkpoint:|round )' "$RUNNER_TEMP/log.txt" | cut -c1-400 | tail -20
+          grep -E '^(\{|checkpoint:|round |status_counts|account-status)' "$RUNNER_TEMP/log.txt" | cut -c1-400 | tail -20
           [ $rc -eq 0 ] || grep -E '^[A-Za-z]*(Error|Exception)' "$RUNNER_TEMP/log.txt" | cut -c1-200 | tail -3
           exit $rc
       - name: Cleanup
