@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 350
     env:
       DRIVE_BACKEND: google
-      COLLECT_ROUTES: "mirror:sn"
+      COLLECT_ROUTES: "mirror"
       PAGE_SLEEP: "2"
       IMAGE_SLEEP: "0.3"
       COLLECT_PROGRESS: "0"
