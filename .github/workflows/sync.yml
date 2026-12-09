@@ -2,7 +2,7 @@ name: sync
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -12,7 +12,7 @@ on:
         options: [smoke, run]
       max_seconds:
         description: "time budget in seconds"
-        default: "18000"
+        default: "1500"
 
 concurrency:
   group: sync
@@ -29,7 +29,9 @@ jobs:
     timeout-minutes: 350
     env:
       DRIVE_BACKEND: google
-      COLLECT_ROUTES: "sn:mirror"
+      COLLECT_ROUTES: "mirror:sn"
+      PAGE_SLEEP: "2"
+      IMAGE_SLEEP: "0.3"
       COLLECT_PROGRESS: "0"
       COOLDOWN_SECONDS: "3600"
       COLLECT_MAX_LOCAL_BYTES: "4000000000"
@@ -48,6 +50,7 @@ jobs:
         run: |
           umask 077
           printf '%s' "$TOKEN" > "$RUNNER_TEMP/t.json"
+          while IFS='=' read -r k v; do [ -n "$v" ] && echo "::add-mask::$v"; done <<< "$CONF"
           printf '%s\n' "$CONF" >> "$GITHUB_ENV"
           echo "GOOGLE_DRIVE_CREDENTIALS=$RUNNER_TEMP/t.json" >> "$GITHUB_ENV"
           echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
@@ -66,7 +69,7 @@ jobs:
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'run')
         run: |
           set +e
-          python3 -m post_photos cycle --max-seconds "${{ inputs.max_seconds || '18000' }}" > "$RUNNER_TEMP/log.txt" 2>&1
+          python3 -m post_photos cycle --rounds 10 --max-seconds "${{ inputs.max_seconds || '1500' }}" > "$RUNNER_TEMP/log.txt" 2>&1
           rc=$?
           echo "cycle rc=$rc"
           grep -E '^(\{|checkpoint:|round )' "$RUNNER_TEMP/log.txt" | cut -c1-400 | tail -20

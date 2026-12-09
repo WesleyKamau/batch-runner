@@ -129,8 +129,15 @@ def cmd_collect(cfg, args):
     q = cmd_plan(cfg, args)
     if args.limit:
         q = q[: args.limit]
-    guard = records.saved_media_ids(_load_manifest(cfg))
-    res = collect.run(cfg, q, guard, max_seconds=args.max_seconds)
+    man = _load_manifest(cfg)
+    guard = records.saved_media_ids(man)
+    seen = []
+    for r in man:
+        h = r.get("handle")
+        if h and r.get("status") == "saved" and r.get("kind") == "post_media" and h not in seen:
+            seen.append(h)
+    canaries = seen[:: max(1, len(seen) // 3)][:3] if seen else []
+    res = collect.run(cfg, q, guard, max_seconds=args.max_seconds, canaries=canaries)
     _log(json.dumps(res))
     return res
 

@@ -33,6 +33,7 @@ jobs:
         run: |
           umask 077
           printf '%s' "$TOKEN" > "$RUNNER_TEMP/t.json"
+          while IFS='=' read -r k v; do [ -n "$v" ] && echo "::add-mask::$v"; done <<< "$CONF"
           printf '%s\n' "$CONF" >> "$GITHUB_ENV"
           echo "GOOGLE_DRIVE_CREDENTIALS=$RUNNER_TEMP/t.json" >> "$GITHUB_ENV"
           echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"

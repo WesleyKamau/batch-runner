@@ -56,6 +56,7 @@ class Config:
     batch_part_bytes: int = 22 * 1024 * 1024
     batch_prefix: str = "collector"
     full_res_only: bool = True
+    wait_through_cooldown: bool = True
 
     @property
     def state_dir(self):
@@ -131,6 +132,9 @@ def load():
         max_empty_attempts=_int("COLLECT_MAX_EMPTY_ATTEMPTS", 2),
         progress=os.environ.get("COLLECT_PROGRESS", "1") not in ("0", "false", "no"),
         cooldown_seconds=_int("COOLDOWN_SECONDS", 3600),
+        page_sleep=float(os.environ.get("PAGE_SLEEP") or 10.0),
+        image_sleep=float(os.environ.get("IMAGE_SLEEP") or 0.45),
+        wait_through_cooldown=os.environ.get("WAIT_THROUGH_COOLDOWN", "1") not in ("0", "false", "no"),
         batch_part_bytes=_int("BATCH_PART_BYTES", 22 * 1024 * 1024),
         batch_prefix=os.environ.get("BATCH_PREFIX", "collector"),
         full_res_only=os.environ.get("COVERAGE_COUNT_REDUCED", "") not in ("1", "true", "yes"),

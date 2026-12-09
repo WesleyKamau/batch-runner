@@ -72,7 +72,7 @@ def pending(queue, attempt_rows, cooldown_seconds=3600, empty_retry_seconds=7200
 
 
 def run(cfg, queue, guard_ids, http=None, route_names=None, now=time.time, sleep=time.sleep,
-        max_seconds=None, progress=None):
+        max_seconds=None, progress=None, canaries=()):
     http = http or routes_mod.urllib_http
     route_names = route_names or cfg.routes
     state = jsonio.read_json(cfg.collect_state_path, {}) or {}
@@ -101,9 +101,24 @@ def run(cfg, queue, guard_ids, http=None, route_names=None, now=time.time, sleep
         cooled_this_run = True
         save_state()
 
+    def route_healthy(rname):
+        """A handle known to have posts still lists fine: the empties were real, not throttling."""
+        for c in canaries:
+            lst = rts[rname].listing(c)
+            sleep(cfg.page_sleep)
+            if lst.state == "ok":
+                return True
+            if lst.state == "cooldown":
+                return False
+        return False
+
     def note_empty(rname, h, base):
         empties[rname].append(h)
         if len(empties[rname]) >= cfg.max_consecutive_empties:
+            if canaries and route_healthy(rname):
+                stats["canary_passes"] = stats.get("canary_passes", 0) + 1
+                empties[rname] = []
+                return
             for sh in empties[rname]:  # re-queue the whole streak; an empty page is not an answer
                 emit({**base, "username": sh, "state": "cooldown", "error": "empty-streak", "downloaded": False})
             empties[rname] = []
@@ -131,6 +146,13 @@ def run(cfg, queue, guard_ids, http=None, route_names=None, now=time.time, sleep
             return finish("time-budget")
         if local_bytes >= cfg.max_local_bytes:
             return finish("local-budget")
+        if not available() and cfg.wait_through_cooldown:
+            wake = min(state["routes"].get(n, {}).get("cooldown_until", 0) for n in route_names)
+            wait = wake - now() + 1
+            if max_seconds and now() - started + wait > max_seconds:
+                return finish("route-cooldown" if cooled_this_run else "all-routes-cooling-down")
+            stats["waited_seconds"] = stats.get("waited_seconds", 0) + max(0, round(wait))
+            sleep(max(0, wait))
         if not available():
             return finish("route-cooldown" if cooled_this_run else "all-routes-cooling-down")
         stats["handles_attempted"] += 1
