@@ -1,0 +1,47 @@
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      n: {default: "30"}
+      gap: {default: "3"}
+      skip: {default: "0"}
+      routes: {default: "sn,mirror"}
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DRIVE_BACKEND: google
+      COLLECT_ROUTES: "sn:mirror"
+      PYTHONPATH: ${{ github.workspace }}
+      PROBE_N: ${{ inputs.n }}
+      PROBE_GAP: ${{ inputs.gap }}
+      PROBE_SKIP: ${{ inputs.skip }}
+      PROBE_ROUTES: ${{ inputs.routes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "google-api-python-client>=2.150,<3" "google-auth>=2.35,<3"
+      - name: Configure
+        env:
+          TOKEN: ${{ secrets.DRIVE_TOKEN_JSON }}
+          CONF: ${{ secrets.SYNC_ENV }}
+        run: |
+          umask 077
+          printf '%s' "$TOKEN" > "$RUNNER_TEMP/t.json"
+          printf '%s\n' "$CONF" >> "$GITHUB_ENV"
+          echo "GOOGLE_DRIVE_CREDENTIALS=$RUNNER_TEMP/t.json" >> "$GITHUB_ENV"
+          echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+      - name: Probe
+        run: |
+          set +e
+          python3 -m post_photos checkpoint restore > "$RUNNER_TEMP/l.txt" 2>&1
+          python3 -m post_photos plan >> "$RUNNER_TEMP/l.txt" 2>&1
+          grep -E '^ *"(roster|accounts_2plus|accounts_1|accounts_0|retry_queue)"|^ *"[a-z-]+": [0-9]+,?$' "$RUNNER_TEMP/l.txt" | head -20
+          python3 -m post_photos.probe 2>&1 | grep -E '^\{' | cut -c1-600
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/t.json" "$RUNNER_TEMP/l.txt"
