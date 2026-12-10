@@ -240,9 +240,18 @@ def cmd_cycle(cfg, args):
         if res["stop_reason"] == "queue-finished" and res["handles_attempted"] == 0:
             _log("queue empty or every entry waiting on its cooldown window")
             break
+        if res.get("images_saved", 0) == 0:
+            _log(f"round {i + 1}: nothing new saved; stop and retry next cycle")
+            break
     cmd_plan(cfg, args)
     if cfg.control_folder_id:
-        _push_status(cfg, store)
+        for attempt in range(3):
+            try:
+                _push_status(cfg, config.open_store(cfg))
+                break
+            except Exception as e:  # stale connection after a long run; retry on a fresh client
+                _log(f"status push attempt {attempt + 1} failed: {type(e).__name__}")
+                time.sleep(5)
     return 0
 
 
